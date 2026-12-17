@@ -1758,3 +1758,9 @@ this schedule does not declare them completed or permanently blocked.
   0 and 0x00 slots. All three failed before the fix. Four Python test methods
   pass. Shipping CSV and firmware unchanged. Compare the X4 build size with
   both 0x640000 slots before device testing. Reserve and device gates open.
+
+- 2026-12-17 V1 Barcode host checks passed against 5ad294b7 in isolation
+  (tools/port/test_barcode_tables.py). Checked 107 Code 128 symbol structures,
+  Code 39 alphabet, guard and width counts, and EAN-13 digits and parity.
+  Firmware unchanged. X4 Tools → Barcode: scan known values in each format
+  and compare decoded text. Rendering and device decoding remain open.
