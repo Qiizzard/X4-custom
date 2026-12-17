@@ -17,7 +17,7 @@ class FakeEnv(dict):
     def GetProjectOption(self, name):
         return {
             "board_build.partitions": "partitions.csv",
-            "custom_flash_reserve_bytes": "256K",
+            "custom_flash_reserve_bytes": self.get("reserve", "256K"),
         }.get(name)
 
     def Exit(self, code):
@@ -25,6 +25,27 @@ class FakeEnv(dict):
 
 
 class FirmwareSizeTest(unittest.TestCase):
+    def test_invalid_inputs_never_report_a_fit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "partitions.csv").write_text("a,app,ota_0,0x10000,1M\n")
+            firmware = root / "firmware.bin"
+            for payload, reserve, marker in (
+                (b"", "0", "Empty firmware"),
+                (b"test", "-1", "Invalid flash reserve"),
+                (b"test", "256KB", "Invalid flash reserve"),
+            ):
+                with self.subTest(reserve=reserve):
+                    firmware.write_bytes(payload)
+                    output = io.StringIO()
+                    env = FakeEnv(PROJECT_DIR=directory, reserve=reserve)
+                    with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                        with self.assertRaises(SystemExit) as raised:
+                            GATE["check_firmware_size"]([], [firmware], env)
+                    self.assertEqual(raised.exception.code, 1)
+                    self.assertIn(marker, output.getvalue())
+                    self.assertNotIn("image fits", output.getvalue())
+
     def test_fit_reserve_and_overflow_use_smallest_app_slot(self):
         cases = (
             ("fits", 700000, False, 0, "bytes free"),

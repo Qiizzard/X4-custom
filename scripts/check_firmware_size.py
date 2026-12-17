@@ -84,6 +84,9 @@ def check_firmware_size(source, target, env):
 
     firmware_path = str(target[0])
     firmware_size = os.path.getsize(firmware_path)
+    if firmware_size == 0:
+        print(f'Empty firmware image: {firmware_path}', file=sys.stderr)
+        env.Exit(1)
     project_dir = env['PROJECT_DIR']
     partition_file = _get_partition_file(project_dir, env)
 
@@ -107,6 +110,15 @@ def check_firmware_size(source, target, env):
         )
         env.Exit(1)
 
+    reserve_option = _get_project_option(env, 'custom_flash_reserve_bytes')
+    try:
+        reserve = _parse_size(str(reserve_option)) if reserve_option else 0
+        if reserve < 0:
+            raise ValueError
+    except ValueError:
+        print(f'Invalid flash reserve: {reserve_option!r}', file=sys.stderr)
+        env.Exit(1)
+
     used_percent = (firmware_size / limit) * 100
     print(
         f'Firmware image fits OTA app partition: '
@@ -114,8 +126,6 @@ def check_firmware_size(source, target, env):
         f'({remaining} bytes free, {used_percent:.1f}% used)',
     )
 
-    reserve_option = _get_project_option(env, 'custom_flash_reserve_bytes')
-    reserve = _parse_size(reserve_option) if reserve_option else 0
     if reserve and remaining < reserve:
         message = (
             f'FLASH HEADROOM LOW: {remaining} bytes free, below the '
