@@ -67,8 +67,13 @@ def _get_app_partition_limit(partition_file):
                 continue
 
             name, partition_type, _subtype, _offset, size = row[:5]
-            if partition_type != 'app':
-                continue
+            # ESP-IDF accepts case-insensitive names and numeric app type 0.
+            if partition_type.lower() != 'app':
+                try:
+                    if int(partition_type, 0) != 0:
+                        continue
+                except ValueError:
+                    continue  # Other named types, including custom data types.
 
             app_labels.append(name)
             app_sizes.append(_parse_size(size))

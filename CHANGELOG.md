@@ -7,6 +7,8 @@ base is MIT.
 
 ### Fixed
 
+- Firmware size checks include app slots labeled with mixed case or numeric type zero (2026-12-17).
+
 - The firmware size check now rejects empty images and invalid reserve values before reporting a fit (2026-12-17).
 
 - Chess pawn attack detection (2026-10-07): empty diagonals count as attacked;

@@ -25,6 +25,26 @@ class FakeEnv(dict):
 
 
 class FirmwareSizeTest(unittest.TestCase):
+    def test_mixed_partition_types_enforce_smallest_sdk_app(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            firmware = root / "firmware.bin"
+            with firmware.open("wb") as stream:
+                stream.truncate(1024 * 1024 + 1)
+            for kind in ("APP", "0", "0x00"):
+                with self.subTest(kind=kind):
+                    (root / "partitions.csv").write_text(
+                        "data,0x01,nvs,0x9000,20K\n"
+                        "large,app,ota_0,0x10000,2M\n"
+                        f"small,{kind},ota_1,0x210000,1M\n"
+                    )
+                    output = io.StringIO()
+                    with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                        with self.assertRaises(SystemExit) as raised:
+                            GATE["check_firmware_size"]([], [firmware], FakeEnv(PROJECT_DIR=directory))
+                    self.assertEqual(raised.exception.code, 1)
+                    self.assertIn("over by 1 bytes", output.getvalue())
+
     def test_invalid_inputs_never_report_a_fit(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

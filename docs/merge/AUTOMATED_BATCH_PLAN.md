@@ -1753,3 +1753,8 @@ this schedule does not declare them completed or permanently blocked.
   reserves before reporting a fit. Three new cases reproduced and corrected.
   All three Python test methods passed. No firmware or partition change.
   Actual C3 reserve and device checks remain open.
+
+- 2026-12-17 V1 flash gate now detects one-byte overflow in smaller APP,
+  0 and 0x00 slots. All three failed before the fix. Four Python test methods
+  pass. Shipping CSV and firmware unchanged. Compare the X4 build size with
+  both 0x640000 slots before device testing. Reserve and device gates open.
