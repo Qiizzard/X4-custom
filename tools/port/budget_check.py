@@ -87,6 +87,23 @@ def validate(apps: list) -> list[str]:
                 problems.append(f"{where}: `{f}` must be an integer, got {v!r}")
             elif v < 0:
                 problems.append(f"{where}: `{f}` is negative ({v})")
+    if problems or "NetworkMonitor" not in seen:
+        return problems
+
+    # The menu stays alive under one child. PacketMonitor models the shared
+    # PassiveMonitorActivity object, including its detector mode.
+    by_name = {app["name"]: app for app in apps}
+    menu = by_name["NetworkMonitor"]
+    for name in ("WifiScanner", "PacketMonitor"):
+        child = by_name.get(name)
+        if child is None:
+            problems.append(f"NetworkMonitor requires a budget for {name}")
+        elif menu.get("tier", "c3") == "c3" and child.get("tier") == "psram":
+            problems.append(f"NetworkMonitor cannot launch PSRAM-only {name} on C3")
+        else:
+            transient = app_cost(child)[1]
+            if menu["peak_heap_bytes"] < transient:
+                problems.append(f"NetworkMonitor needs at least {transient} heap bytes for {name}")
     return problems
 
 def app_cost(app: dict) -> tuple[int, int]:

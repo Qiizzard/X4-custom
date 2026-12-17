@@ -1743,3 +1743,8 @@ this schedule does not declare them completed or permanently blocked.
   X4: enter/exit both menu children, verify return navigation and radio release,
   measure free/largest internal heap before/during/after. Device checks remain
   open; no cache reset. Initial usage 6%/18%. V1 and release gates remain open.
+
+- 2026-12-17 V1 Network Monitor budget gate now rejects missing, C3-incompatible
+  or underfunded children. One-byte regression reproduced before fix. All 11
+  self-tests and shipped model passed. Python only, firmware unchanged.
+  X4 child navigation and internal free/largest heap measurements remain open.

@@ -81,6 +81,21 @@ def test_missing_name_is_rejected():
     assert any("name" in p for p in problems), problems
 
 
+def test_network_monitor_covers_each_retained_child():
+    apps = [_one("NetworkMonitor", "c3", 612)["apps"][0],
+            _one("WifiScanner", "c3", 100)["apps"][0],
+            _one("PacketMonitor", "c3", 100)["apps"][0]]
+    assert not bc.validate(apps)  # One child at a time, static bytes already resident.
+    for child in apps[1:]:
+        child["peak_heap_bytes"] += 1
+        assert any(child["name"] in error for error in bc.validate(apps))
+        child["peak_heap_bytes"] -= 1
+        assert bc.validate([app for app in apps if app is not child])
+        child["tier"] = "psram"
+        assert bc.validate(apps)
+        child["tier"] = "c3"
+
+
 def test_the_shipped_manifest_is_valid():
     m = bc.load_manifest(os.path.join(HERE, "app_budgets.yaml"))
     problems = bc.validate(m["apps"])
