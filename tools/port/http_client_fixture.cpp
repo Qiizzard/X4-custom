@@ -21,7 +21,10 @@ struct esp_http_client_config_t {
   void (*crt_bundle_attach)();
   bool disable_auto_redirect, keep_alive_enable;
 };
+enum class Fault { None, Init, Header, Open, Write, Fetch, Read };
 struct Transport {
+  Fault fault = Fault::None;
+  std::string calls;
   std::string reply, sent;
   size_t cursor = 0;
   int opened = 0, cleaned = 0, method = 0, length = 0;
@@ -35,29 +38,42 @@ struct Transport {
 } fake;
 using esp_http_client_handle_t = Transport*;
 Transport* esp_http_client_init(esp_http_client_config_t* config) {
+  fake.calls += "init ";
+  if (fake.fault == Fault::Init) return nullptr;
   assert(config->disable_auto_redirect && config->crt_bundle_attach == esp_crt_bundle_attach);
   fake.method = config->method;
   ++fake.opened;
   return &fake;
 }
 int esp_http_client_set_header(Transport*, const char* key, const char* value) {
+  fake.calls += "header ";
+  if (fake.fault == Fault::Header) return -1;
   fake.header = !strcmp(key, "Content-Type") && !strcmp(value, "text/plain; charset=utf-8");
   return ESP_OK;
 }
 int esp_http_client_open(Transport*, int length) {
+  fake.calls += "open ";
+  if (fake.fault == Fault::Open) return -1;
   fake.length = length;
   return ESP_OK;
 }
 int esp_http_client_write(Transport*, const char* data, int size) {
+  fake.calls += "write ";
+  if (fake.fault == Fault::Write) return -1;
   int n = std::min(size, 17);
   fake.sent.append(data, n);
   if (fake.sent.size() == size_t(n)) fake.afterFirstChunk();
   return n;
 }
-int esp_http_client_fetch_headers(Transport*) { return int(fake.reply.size()); }
+int esp_http_client_fetch_headers(Transport*) {
+  fake.calls += "fetch ";
+  return fake.fault == Fault::Fetch ? -1 : int(fake.reply.size());
+}
 int esp_http_client_get_status_code(Transport*) { return 200; }
 bool esp_http_client_is_complete_data_received(Transport*) { return fake.cursor == fake.reply.size(); }
 int esp_http_client_read(Transport*, char* data, int size) {
+  fake.calls += "read ";
+  if (fake.fault == Fault::Read) return -1;
   if (fake.stalled) return 0;
   int n = std::min({size, 31, int(fake.reply.size() - fake.cursor)});
   fake.reply.copy(data, n, fake.cursor);
@@ -66,6 +82,7 @@ int esp_http_client_read(Transport*, char* data, int size) {
   return n;
 }
 int esp_http_client_cleanup(Transport*) {
+  fake.calls += "cleanup";
   ++fake.cleaned;
   return fake.cleanupError ? -1 : ESP_OK;
 }
@@ -109,6 +126,31 @@ int main() {
   fake = {};
   fake.cleanupError = true;
   assert(!send(url.c_str()) && fake.cleaned == 1);
+
+  const struct {
+    Fault fault;
+    const char* expected;
+  } failures[] = {
+      {Fault::Init, "init "},
+      {Fault::Header, "init header cleanup"},
+      {Fault::Open, "init header open cleanup"},
+      {Fault::Write, "init header open write cleanup"},
+      {Fault::Fetch, "init header open write fetch cleanup"},
+      {Fault::Read, "init header open write fetch read cleanup"},
+  };
+  for (const auto& failure : failures) {
+    fake = {};
+    fake.reply = "unread";
+    fake.fault = failure.fault;
+    assert(!send(url.c_str(), "fixture"));
+    assert(fake.calls == failure.expected && fake.cleaned == fake.opened);
+    assert(result.bytes == 0 && !result.body[0] && !result.truncated);
+
+    fake = {};
+    fake.reply = "retry";
+    assert(send(url.c_str()) && result.status == 200 && result.bytes == 5);
+    assert(!strcmp(result.body, "retry") && fake.cleaned == 1);
+  }
 
   // Two chunks per transfer. Start near rollover so elapsed time must wrap safely.
   const std::string post(18, 'p');

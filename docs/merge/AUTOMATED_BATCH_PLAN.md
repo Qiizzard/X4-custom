@@ -1777,3 +1777,9 @@ this schedule does not declare them completed or permanently blocked.
   chunk two at 10000 ms or disconnect. All six cases clean up once.
   Firmware unchanged. X4 still needs controlled delayed transfers and WiFi
   loss to verify real SDK timing, failure UI and retry. No cache reset.
+
+- 2026-12-18 V1 HTTP offline host compile/run passed (test_http_client.py).
+  Injected init, header, open, write, fetch and read failures. Each stopped
+  at the failed stage, cleaned up acquired handles once and allowed a fresh
+  GET with the same result object. Firmware unchanged. X4 controlled HTTPS
+  failure/retry, certificate checks and real heap peaks remain open.
