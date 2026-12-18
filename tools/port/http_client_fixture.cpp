@@ -11,7 +11,8 @@ struct {
   bool connected = true;
   bool stationConnected(const char*) const { return connected; }
 } RADIO;
-unsigned millis() { return 0; }
+uint32_t nowMs = 0;
+uint32_t millis() { return nowMs; }
 enum { ESP_OK, HTTP_METHOD_GET, HTTP_METHOD_POST };
 void esp_crt_bundle_attach() {}
 struct esp_http_client_config_t {
@@ -25,6 +26,12 @@ struct Transport {
   size_t cursor = 0;
   int opened = 0, cleaned = 0, method = 0, length = 0;
   bool stalled = false, header = false, cleanupError = false;
+  uint32_t firstChunkDelay = 0;
+  bool disconnect = false;
+  void afterFirstChunk() {
+    nowMs += firstChunkDelay;
+    if (disconnect) RADIO.connected = false;
+  }
 } fake;
 using esp_http_client_handle_t = Transport*;
 Transport* esp_http_client_init(esp_http_client_config_t* config) {
@@ -44,6 +51,7 @@ int esp_http_client_open(Transport*, int length) {
 int esp_http_client_write(Transport*, const char* data, int size) {
   int n = std::min(size, 17);
   fake.sent.append(data, n);
+  if (fake.sent.size() == size_t(n)) fake.afterFirstChunk();
   return n;
 }
 int esp_http_client_fetch_headers(Transport*) { return int(fake.reply.size()); }
@@ -54,6 +62,7 @@ int esp_http_client_read(Transport*, char* data, int size) {
   int n = std::min({size, 31, int(fake.reply.size() - fake.cursor)});
   fake.reply.copy(data, n, fake.cursor);
   fake.cursor += n;
+  if (fake.cursor == size_t(n)) fake.afterFirstChunk();
   return n;
 }
 int esp_http_client_cleanup(Transport*) {
@@ -100,4 +109,25 @@ int main() {
   fake = {};
   fake.cleanupError = true;
   assert(!send(url.c_str()) && fake.cleaned == 1);
+
+  // Two chunks per transfer. Start near rollover so elapsed time must wrap safely.
+  const std::string post(18, 'p');
+  for (bool upload : {false, true}) {
+    for (unsigned delay : {9999u, 10000u, 0u}) {
+      fake = {};
+      nowMs = UINT32_MAX - 100;
+      fake.firstChunkDelay = delay;
+      fake.disconnect = delay == 0;
+      if (!upload) fake.reply.assign(32, 'r');
+      const bool success = delay == 9999;
+      assert(send(url.c_str(), upload ? post.c_str() : nullptr) == success);
+      assert(fake.cleaned == 1 && result.elapsedMs == delay);
+      if (upload) {
+        assert(fake.sent == post.substr(0, success ? 18 : 17));
+      } else {
+        assert(fake.cursor == (success ? 32u : 31u));
+      }
+      RADIO.connected = true;
+    }
+  }
 }

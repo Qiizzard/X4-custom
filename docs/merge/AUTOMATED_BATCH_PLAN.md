@@ -1771,3 +1771,9 @@ this schedule does not declare them completed or permanently blocked.
   stalled reads and cleanup failures. Firmware unchanged. X4 HTTP Client still
   needs controlled HTTPS GET/POST, certificate rejection, timeout, radio release
   and heap measurements. No cache reset needed.
+
+- 2026-12-18 V1 HTTP offline host compile/run passed (test_http_client.py).
+  Upload and download continue at 9999 ms across rollover and stop before
+  chunk two at 10000 ms or disconnect. All six cases clean up once.
+  Firmware unchanged. X4 still needs controlled delayed transfers and WiFi
+  loss to verify real SDK timing, failure UI and retry. No cache reset.
